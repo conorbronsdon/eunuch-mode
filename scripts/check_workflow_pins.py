@@ -10,8 +10,9 @@ Checks:
 - every workflow sets a top-level `permissions:` key;
 - .github/dependabot.yml watches the `github-actions` ecosystem.
 
-Each run first self-tests the parser (a tag, a short SHA, a branch ref and refs
-that only end in a SHA, such as v4@<sha>, must be flagged; a full SHA pin and a
+Each run first self-tests the parser (a tag, a short SHA, a branch ref refs that
+only end in a SHA, such as v4@<sha>, and flow-style, quoted-key or next-line
+refs must be flagged; a commented-out Dependabot entry must not count; a full SHA pin and a
 local action must not; a top-level permissions block must be recognised and a
 job-level one must not), so a parser that stopped matching cannot pass silently.
 """
@@ -20,7 +21,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-USES = re.compile(r"""^\s*(?:-\s+)?uses:\s*["']?([^\s"'#]+)""")
+# Any `uses` key on the line: block style, flow style ({uses: x}) or quoted. An
+# empty value (the ref is on the next line) is captured as "" and flagged.
+USES = re.compile(r"""(?:^|[\s{,])["']?uses["']?\s*:(?=\s|$)\s*["']?([^\s"'#,}]*)""")
+DEPENDABOT = re.compile(
+    r"""^(?!\s*#)[^#\n]*package-ecosystem["']?\s*:\s*["']?github-actions\b""", re.M
+)
 # Exactly owner/repo[/path]@<40-hex SHA>: one "@", and the whole version is the SHA.
 FULL_SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 
@@ -28,14 +34,13 @@ FULL_SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 def unpinned_uses(text):
     bad = []
     for line in text.replace("\r\n", "\n").split("\n"):
-        m = USES.match(line)
-        if not m:
+        if line.lstrip().startswith("#"):
             continue
-        ref = m.group(1)
-        if ref.startswith("./") or ref.startswith("docker://"):
-            continue
-        if not FULL_SHA_PIN.fullmatch(ref):
-            bad.append(ref)
+        for ref in USES.findall(line):
+            if ref.startswith("./") or ref.startswith("docker://"):
+                continue
+            if not FULL_SHA_PIN.fullmatch(ref):
+                bad.append(ref or "(no ref on the uses line)")
     return bad
 
 
@@ -52,12 +57,18 @@ def self_test():
         "branch": "        uses: actions/setup-node@main\n",
         "tag before a SHA": "      - uses: actions/checkout@v4@%s # v4.4.0\n" % sha,
         "doubled SHA": "      - uses: actions/checkout@%s@%s # v4.4.0\n" % (sha, sha),
+        "flow-style": "      - {uses: actions/checkout@v4}\n",
+        "flow-style second key": "      - {name: Get code, uses: actions/checkout@v4}\n",
+        "quoted key": '      - "uses": actions/checkout@v4\n',
+        "next-line": "      - uses:\n          actions/checkout@v4\n",
     }
     for name, line in must_fire.items():
         if not unpinned_uses(line):
             errors.append("self-test: parser missed a %s ref" % name)
     must_not_fire = (
         "      - uses: actions/checkout@%s # v4.4.0\n" % sha
+        + "      - {uses: actions/checkout@%s}\n" % sha
+        + "      # - uses: actions/checkout@v4\n"
         + "      - uses: ./.github/actions/local\n"
         + "      - uses: docker://alpine:3.20\n"
     )
@@ -67,6 +78,11 @@ def self_test():
         errors.append("self-test: job-level permissions counted as top-level")
     if not has_top_level_permissions("on: push\npermissions:\n  contents: read\njobs: {}\n"):
         errors.append("self-test: a top-level permissions block was not recognised")
+    entry = "updates:\n  - package-ecosystem: github-actions\n"
+    if not DEPENDABOT.search(entry):
+        errors.append("self-test: a Dependabot github-actions entry was not recognised")
+    if DEPENDABOT.search(entry.replace("  - ", "  # - ")):
+        errors.append("self-test: a commented-out Dependabot entry counted")
     return errors
 
 
@@ -89,9 +105,8 @@ def main():
         if path in workflows and not has_top_level_permissions(text):
             errors.append("%s: no top-level permissions: key" % rel)
     dependabot = gh / "dependabot.yml"
-    if not dependabot.is_file() or not re.search(
-        r"package-ecosystem:\s*[\"']?github-actions\b",
-        dependabot.read_text(encoding="utf-8"),
+    if not dependabot.is_file() or not DEPENDABOT.search(
+        dependabot.read_text(encoding="utf-8")
     ):
         errors.append(".github/dependabot.yml does not watch github-actions")
     for e in errors:
