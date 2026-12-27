@@ -1,91 +1,118 @@
 #!/usr/bin/env python3
-"""Check GitHub Actions supply-chain hardening. Stdlib only.
+"""Check GitHub Actions supply-chain hardening. Needs PyYAML.
 
 Run from anywhere: python3 scripts/check_workflow_pins.py
 Exit 0 when every check passes, 1 otherwise.
 
-Checks:
-- every `uses:` in .github/workflows/* and .github/actions/** is pinned to a
-  full 40-character commit SHA (local `./` actions and `docker://` are exempt);
-- every workflow sets a top-level `permissions:` key;
-- .github/dependabot.yml has an active `github-actions` entry (its directory,
+Checks, on the parsed YAML, so spelling, quoting and comments don't matter:
+- every `uses` value in .github/workflows/* and .github/actions/** is pinned to
+  a full 40-character commit SHA (local `./` actions and `docker://` are exempt);
+- every workflow sets a top-level `permissions` key;
+- .github/dependabot.yml has a `github-actions` update entry (its directory,
   schedule and limits are not checked).
 
-Each run first self-tests the parser (a tag, a short SHA, a branch ref refs that
-only end in a SHA, such as v4@<sha>, and flow-style, quoted-key or next-line
-refs must be flagged; a commented-out Dependabot entry must not count; a full SHA pin and a
-local action must not; a top-level permissions block must be recognised and a
-job-level one must not), so a parser that stopped matching cannot pass silently.
+Each run first self-tests the checks, so one that stopped matching cannot pass
+silently. A file that doesn't parse is an error.
 """
 import re
 import sys
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parent.parent
-# Any `uses` key on the line: block style, flow style ({uses: x}) or quoted. An
-# empty value (the ref is on the next line) is captured as "" and flagged.
-USES = re.compile(r"""(?:^|[\s{,])(?:["']uses["']\s*:|uses\s*:(?=\s|$))\s*["']?([^\s"'#,}]*)""")
-DEPENDABOT = re.compile(
-    r"""^(?!\s*#)[^#\n]*package-ecosystem["']?\s*:\s*["']?github-actions\b""", re.M
-)
 # Exactly owner/repo[/path]@<40-hex SHA>: one "@", and the whole version is the SHA.
 FULL_SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
+SHA = "11d5960a326750d5838078e36cf38b85af677262"
 
 
-def unpinned_uses(text):
+def uses_values(node):
+    """Every value under a `uses` key, at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "uses":
+                yield value
+            yield from uses_values(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from uses_values(item)
+
+
+def unpinned_uses(doc):
     bad = []
-    for line in text.replace("\r\n", "\n").split("\n"):
-        if line.lstrip().startswith("#"):
+    for ref in uses_values(doc):
+        ref = ref if isinstance(ref, str) else repr(ref)
+        if ref.startswith(("./", "docker://")):
             continue
-        for ref in USES.findall(line):
-            if ref.startswith("./") or ref.startswith("docker://"):
-                continue
-            if not FULL_SHA_PIN.fullmatch(ref):
-                bad.append(ref or "(no ref on the uses line)")
+        if not FULL_SHA_PIN.fullmatch(ref):
+            bad.append(ref)
     return bad
 
 
-def has_top_level_permissions(text):
-    return re.search(r"^permissions:", text, re.M) is not None
+def has_top_level_permissions(doc):
+    return isinstance(doc, dict) and "permissions" in doc
+
+
+def watches_actions(doc):
+    updates = doc.get("updates") if isinstance(doc, dict) else None
+    return isinstance(updates, list) and any(
+        isinstance(u, dict) and u.get("package-ecosystem") == "github-actions"
+        for u in updates
+    )
 
 
 def self_test():
     errors = []
-    sha = "11d5960a326750d5838078e36cf38b85af677262"
     must_fire = {
-        "tag": "      - uses: actions/checkout@v4\n",
-        "short SHA": "      - uses: actions/checkout@11d5960\n",
-        "branch": "        uses: actions/setup-node@main\n",
-        "tag before a SHA": "      - uses: actions/checkout@v4@%s # v4.4.0\n" % sha,
-        "doubled SHA": "      - uses: actions/checkout@%s@%s # v4.4.0\n" % (sha, sha),
-        "flow-style": "      - {uses: actions/checkout@v4}\n",
-        "flow-style second key": "      - {name: Get code, uses: actions/checkout@v4}\n",
-        "quoted key": '      - "uses": actions/checkout@v4\n',
-        "compact JSON-style": '      - {"uses":"actions/checkout@v4"}\n',
-        "next-line": "      - uses:\n          actions/checkout@v4\n",
+        "tag": "- uses: actions/checkout@v4",
+        "short SHA": "- uses: actions/checkout@11d5960",
+        "branch": "- uses: actions/setup-node@main",
+        "tag before a SHA": "- uses: actions/checkout@v4@%s # v4.4.0" % SHA,
+        "doubled SHA": "- uses: actions/checkout@%s@%s" % (SHA, SHA),
+        "text after a SHA": "- uses: actions/checkout@%s#v4" % SHA,
+        "quoted text after a SHA": '- uses: "actions/checkout@%s,v4"' % SHA,
+        "flow-style": "- {name: Get code, uses: actions/checkout@v4}",
+        "compact JSON-style": '- {"uses":"actions/checkout@v4"}',
+        "next-line": "- uses:\n    actions/checkout@v4",
+        "explicit key": "- ? uses\n  : actions/checkout@v4",
+        "escaped key": '- "\\u0075ses": actions/checkout@v4',
+        "empty": "- uses:",
     }
-    for name, line in must_fire.items():
-        if not unpinned_uses(line):
-            errors.append("self-test: parser missed a %s ref" % name)
+    for name, text in must_fire.items():
+        if not unpinned_uses(yaml.safe_load(text)):
+            errors.append("self-test: missed a %s ref" % name)
     must_not_fire = (
-        "      - uses: actions/checkout@%s # v4.4.0\n" % sha
-        + "      - {uses: actions/checkout@%s}\n" % sha
-        + "      # - uses: actions/checkout@v4\n"
-        + "      - uses: ./.github/actions/local\n"
-        + "      - uses: docker://alpine:3.20\n"
+        "- uses: actions/checkout@%s # was uses: actions/checkout@v4\n" % SHA
+        + "- {uses: actions/checkout@%s}\n" % SHA
+        + "# - uses: actions/checkout@v4\n"
+        + "- run: |\n    echo 'uses: actions/checkout@v4'\n"
+        + "- uses: ./.github/actions/local\n"
+        + "- uses: docker://alpine:3.20\n"
     )
-    if unpinned_uses(must_not_fire):
-        errors.append("self-test: parser flagged a full SHA pin or local action")
-    if has_top_level_permissions("jobs:\n  a:\n    permissions:\n      contents: read\n"):
+    if unpinned_uses(yaml.safe_load(must_not_fire)):
+        errors.append("self-test: flagged a full SHA pin, local action, comment or script")
+    if has_top_level_permissions(yaml.safe_load("jobs: {a: {permissions: {contents: read}}}")):
         errors.append("self-test: job-level permissions counted as top-level")
-    if not has_top_level_permissions("on: push\npermissions:\n  contents: read\njobs: {}\n"):
+    if not has_top_level_permissions(yaml.safe_load("permissions: {contents: read}\njobs: {}")):
         errors.append("self-test: a top-level permissions block was not recognised")
     entry = "updates:\n  - package-ecosystem: github-actions\n"
-    if not DEPENDABOT.search(entry):
+    if not watches_actions(yaml.safe_load(entry)):
         errors.append("self-test: a Dependabot github-actions entry was not recognised")
-    if DEPENDABOT.search(entry.replace("  - ", "  # - ")):
-        errors.append("self-test: a commented-out Dependabot entry counted")
+    for name, text in {
+        "commented-out": entry.replace("  - ", "  # - "),
+        "label-only": 'updates:\n  - package-ecosystem: npm\n    labels: ["package-ecosystem: github-actions"]\n',
+    }.items():
+        if watches_actions(yaml.safe_load(text)):
+            errors.append("self-test: a %s Dependabot entry counted" % name)
     return errors
+
+
+def load(path, errors):
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+        errors.append("%s: cannot read as YAML: %s" % (path.relative_to(ROOT).as_posix(), e))
+        return None
 
 
 def main():
@@ -101,16 +128,13 @@ def main():
     ) if (gh / "actions").is_dir() else []
     for path in workflows + actions:
         rel = path.relative_to(ROOT).as_posix()
-        text = path.read_text(encoding="utf-8")
-        for ref in unpinned_uses(text):
+        doc = load(path, errors)
+        for ref in unpinned_uses(doc):
             errors.append("%s: not pinned to a full commit SHA: %s" % (rel, ref))
-        if path in workflows and not has_top_level_permissions(text):
-            errors.append("%s: no top-level permissions: key" % rel)
-    dependabot = gh / "dependabot.yml"
-    if not dependabot.is_file() or not DEPENDABOT.search(
-        dependabot.read_text(encoding="utf-8")
-    ):
-        errors.append(".github/dependabot.yml does not watch github-actions")
+        if path in workflows and not has_top_level_permissions(doc):
+            errors.append("%s: no top-level permissions key" % rel)
+    if not watches_actions(load(gh / "dependabot.yml", errors)):
+        errors.append(".github/dependabot.yml has no github-actions update entry")
     for e in errors:
         print("FAIL " + e)
     if errors:
