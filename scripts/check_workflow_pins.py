@@ -8,7 +8,8 @@ Checks:
 - every `uses:` in .github/workflows/* and .github/actions/** is pinned to a
   full 40-character commit SHA (local `./` actions and `docker://` are exempt);
 - every workflow sets a top-level `permissions:` key;
-- .github/dependabot.yml watches the `github-actions` ecosystem.
+- .github/dependabot.yml has an active `github-actions` entry (its directory,
+  schedule and limits are not checked).
 
 Each run first self-tests the parser (a tag, a short SHA, a branch ref refs that
 only end in a SHA, such as v4@<sha>, and flow-style, quoted-key or next-line
@@ -23,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Any `uses` key on the line: block style, flow style ({uses: x}) or quoted. An
 # empty value (the ref is on the next line) is captured as "" and flagged.
-USES = re.compile(r"""(?:^|[\s{,])["']?uses["']?\s*:(?=\s|$)\s*["']?([^\s"'#,}]*)""")
+USES = re.compile(r"""(?:^|[\s{,])(?:["']uses["']\s*:|uses\s*:(?=\s|$))\s*["']?([^\s"'#,}]*)""")
 DEPENDABOT = re.compile(
     r"""^(?!\s*#)[^#\n]*package-ecosystem["']?\s*:\s*["']?github-actions\b""", re.M
 )
@@ -60,6 +61,7 @@ def self_test():
         "flow-style": "      - {uses: actions/checkout@v4}\n",
         "flow-style second key": "      - {name: Get code, uses: actions/checkout@v4}\n",
         "quoted key": '      - "uses": actions/checkout@v4\n',
+        "compact JSON-style": '      - {"uses":"actions/checkout@v4"}\n',
         "next-line": "      - uses:\n          actions/checkout@v4\n",
     }
     for name, line in must_fire.items():
