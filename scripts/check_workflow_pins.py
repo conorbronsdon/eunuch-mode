@@ -26,6 +26,12 @@ FULL_SHA_PIN = re.compile(r"[^@\s]+@[0-9a-f]{40}")
 SHA = "11d5960a326750d5838078e36cf38b85af677262"
 
 
+
+def parse(text):
+    """YAML with every scalar kept as text, so job ids such as `yes` and `on` stay distinct."""
+    return yaml.load(text, Loader=yaml.BaseLoader)
+
+
 def uses_values(doc):
     """Every action or reusable-workflow ref: `uses` on a job, on a job's steps, or
     on a composite action's steps. A `uses` key anywhere else (env, with) is data."""
@@ -49,7 +55,7 @@ def unpinned_uses(doc):
         if ref.startswith(("./", "docker://")):
             continue
         if not FULL_SHA_PIN.fullmatch(ref):
-            bad.append(ref)
+            bad.append(ref or "(empty)")
     return bad
 
 
@@ -83,10 +89,13 @@ def self_test():
         "empty": "- uses:",
     }
     for name, text in must_fire.items():
-        steps = yaml.safe_load(text)
+        steps = parse(text)
         for doc in ({"jobs": {"a": {"steps": steps}}}, {"runs": {"steps": steps}}):
             if not unpinned_uses(doc):
                 errors.append("self-test: missed a %s ref" % name)
+    yes_and_on = "jobs:\n  yes: {uses: o/r/x.yml@v1}\n  on: {uses: o/r/x.yml@%s}" % SHA
+    if not unpinned_uses(parse(yes_and_on)):
+        errors.append("self-test: a job named yes was hidden by a job named on")
     if not unpinned_uses({"jobs": {"a": {"uses": "o/r/.github/workflows/x.yml@v1"}}}):
         errors.append("self-test: missed a tag on a reusable workflow")
     must_not_fire = (
@@ -98,27 +107,27 @@ def self_test():
         + "- uses: ./.github/actions/local\n"
         + "- uses: docker://alpine:3.20\n"
     )
-    if unpinned_uses({"jobs": {"a": {"steps": yaml.safe_load(must_not_fire)}}}):
+    if unpinned_uses({"jobs": {"a": {"steps": parse(must_not_fire)}}}):
         errors.append("self-test: flagged a full SHA pin, local action, comment, script or data key")
-    if has_top_level_permissions(yaml.safe_load("jobs: {a: {permissions: {contents: read}}}")):
+    if has_top_level_permissions(parse("jobs: {a: {permissions: {contents: read}}}")):
         errors.append("self-test: job-level permissions counted as top-level")
-    if not has_top_level_permissions(yaml.safe_load("permissions: {contents: read}\njobs: {}")):
+    if not has_top_level_permissions(parse("permissions: {contents: read}\njobs: {}")):
         errors.append("self-test: a top-level permissions block was not recognised")
     entry = "updates:\n  - package-ecosystem: github-actions\n"
-    if not watches_actions(yaml.safe_load(entry)):
+    if not watches_actions(parse(entry)):
         errors.append("self-test: a Dependabot github-actions entry was not recognised")
     for name, text in {
         "commented-out": entry.replace("  - ", "  # - "),
         "label-only": 'updates:\n  - package-ecosystem: npm\n    labels: ["package-ecosystem: github-actions"]\n',
     }.items():
-        if watches_actions(yaml.safe_load(text)):
+        if watches_actions(parse(text)):
             errors.append("self-test: a %s Dependabot entry counted" % name)
     return errors
 
 
 def load(path, errors):
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return parse(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
         errors.append("%s: cannot read as YAML: %s" % (path.relative_to(ROOT).as_posix(), e))
         return None
