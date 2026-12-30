@@ -87,7 +87,7 @@ The mod is optional and separate from the skill. Install the skill the usual way
 | You | The court |
 | --- | --- |
 | say "eunuch mode", "vizier mode" or `/eunuch-mode`, or the agent loads the skill | convenes |
-| say "drop the bit", "normal mode" or "exit eunuch mode" | adjourns |
+| say "drop the bit", "normal mode", "exit eunuch mode" or "turn off eunuch mode" | adjourns (a question about vim's normal mode does not) |
 | `/court on` / `/court off` | convenes or adjourns for this session |
 | `/court always` | convenes in every session, skill or not |
 | `/court skill` | back to the default: only with the skill |

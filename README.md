@@ -62,7 +62,7 @@ Full answer and ten more cases: [v1.1 recorded run](evals/runs/2026-09-30-claude
 
 | Say | Intended response |
 | --- | --- |
-| “Less silk” | One-line entrance, then plain advice. |
+| “Less silk” | One courteous line, then shorter, plain advice. |
 | “Full court” | More ceremony, equally clear advice. |
 | “Sealed memorandum” | Frank assessment, minimal praise. |
 | “Drop the bit” | Normal answers again. |
@@ -153,7 +153,7 @@ The court is a fictional composite: no single real-world culture's dress, titles
 - [Court roster](skills/eunuch-mode/references/court-roster.md): the offices and honorifics the adviser draws on, plus the ASCII props.
 - [Decree card renderer](skills/eunuch-mode/scripts/decree_card.py): Python and Pillow, with its [font licence](skills/eunuch-mode/assets/OFL-IMFellEnglish.txt).
 - [Evaluation prompts](evals/cases.json): activation, exit, honesty, humour-floor, no-repeat, output-format, easter-egg (seven triggers, each with a near miss, plus once-only), rival-viziers, decree-card and alias cases.
-- Recorded runs on Claude, verbatim: [v1.2](evals/runs/2026-09-30-claude-v1.2.md) (all 36 cases) and [v1.1](evals/runs/2026-09-30-claude-v1.1.md) (eleven cases plus before/after samples). An earlier [five-turn GPT trial](evals/observed-trial.md) covers v1.0.0.
+- Recorded runs on Claude, verbatim: [answer length, before and after](evals/runs/2026-12-30-claude-length.md), [v1.2](evals/runs/2026-09-30-claude-v1.2.md) (all 36 cases) and [v1.1](evals/runs/2026-09-30-claude-v1.1.md) (eleven cases plus before/after samples). An earlier [five-turn GPT trial](evals/observed-trial.md) covers v1.0.0.
 - [The court mod](plugins/eunuch-mode-court/README.md): a Claude Code plugin (TypeScript), listed in this repository's [marketplace](.claude-plugin/marketplace.json), with runtime and pure tests.
 - [Validation](scripts/validate.py): dependency-free package checks.
 - [Launch film](brag-output/brag.mp4) and [vertical cut](brag-output/brag-9x16.mp4): *The Petition Desk*, built in HTML/GSAP and rendered frame by frame.

@@ -4,6 +4,7 @@ Dependency-free, except that the decree-card smoke test runs only when Pillow is
 (CI installs it; pass --require-cards to make a missing Pillow an error)."""
 from pathlib import Path
 import json
+import os
 import re
 import subprocess
 import sys
@@ -118,6 +119,15 @@ except ImportError:
     print("NOTE: Pillow not installed; decree-card smoke test skipped.")
 if have_pil:
     card = skill_dir/"scripts"/"decree_card.py"
+    # A card must never change a figure by dropping a character the font lacks.
+    sys.path.insert(0, str(card.parent))
+    sys.dont_write_bytecode = True
+    import decree_card
+    for text, expected in [("Cap it at €500, not £5k", "Cap it at EUR 500, not GBP 5k"), ("Pay 5,000 €.", "Pay 5,000 EUR."),
+                           ("Cut 1½ sprints to ½", "Cut 1 1/2 sprints to 1/2"), ("2× faster → ship", "2x faster -> ship"),
+                           ("p95 ≥ 200ms, 10² rows", "p95 >= 200ms, 10^2 rows"), ("Café — “quoted”", 'Cafe — "quoted"')]:
+        got = decree_card.clean(text, 60)
+        require(got == expected, "Decree card text %r became %r; expected %r" % (text, got, expected))
     with tempfile.TemporaryDirectory() as tmp:
         for stamp, size in [("approved", "portrait"), ("deferred", "square"), ("dungeon", "landscape")]:
             out = Path(tmp)/(stamp+".png")
@@ -125,6 +135,8 @@ if have_pil:
                                 "--decree", "No. Ship it Tuesday morning behind a flag, with the rollback rehearsed. Café — “quoted”."],
                                capture_output=True, text=True)
             require(r.returncode == 0 and out.is_file() and out.stat().st_size > 50_000, "Decree card failed to render (%s): %s" % (stamp, r.stderr.strip()[-300:]))
+        r = subprocess.run([sys.executable, str(card), "--decree", "Spend ¥900 今", "--out", str(Path(tmp)/"warn.png")], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        require(r.returncode == 0 and "¥" in r.stderr, "Decree card did not warn about characters it left out")
     print("Decree cards rendered: approved, deferred, dungeon.")
 
 if errors:

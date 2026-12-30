@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import math
 import random
+import re
 import sys
 import unicodedata
 from pathlib import Path
@@ -30,20 +31,37 @@ STAMPS = {  # label, ink colour
 }
 INK, MUTED, WAX = (22, 18, 14), (104, 84, 56), (158, 27, 32)
 FOOTER = "github.com/conorbronsdon/eunuch-mode"
-SWAPS = {"’": "'", "‘": "'", "“": '"', "”": '"'}
+SWAPS = {"’": "'", "‘": "'", "“": '"', "”": '"', "×": "x", "÷": "/", "−": "-", "±": "+/-", "≥": ">=", "≤": "<=",
+         "≠": "!=", "≈": "~", "→": "->", "°": " deg ", "²": "^2", "³": "^3"}
+CURRENCY = {"€": "EUR", "£": "GBP", "₹": "INR"}
+
+
+def ascii_safe(chars):
+    """The characters as the terminal can print them, escaped where it cannot."""
+    enc = getattr(sys.stderr, "encoding", None) or "ascii"
+    return " ".join(dict.fromkeys(chars)).encode(enc, "backslashreplace").decode(enc)
 
 
 def clean(text, limit):
-    """Keep characters the subset font carries; strip accents rather than draw empty boxes."""
+    """Keep characters the subset font carries. Spell out symbols, strip accents, and warn about anything left out."""
     text = " ".join((text or "").split())
-    out = []
+    for symbol, code in CURRENCY.items():  # €500 -> EUR 500; 500 € -> 500 EUR
+        text = re.sub(re.escape(symbol) + r"\s*(?=\d)", code + " ", text).replace(symbol, " " + code)
+    out, lost = [], []
     for ch in text:
         if ord(ch) < 127 or ch in "–—…" or ch in SWAPS:
             out.append(SWAPS.get(ch, ch))
-        else:
-            base = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode()
-            out.append(base)
-    text = "".join(out).strip()
+            continue
+        base = unicodedata.normalize("NFKD", ch).replace("\u2044", "/")
+        if "/" in base and out and out[-1][-1:].isdigit():  # 1½ -> 1 1/2
+            out.append(" ")
+        base = base.encode("ascii", "ignore").decode()
+        out.append(base)
+        if not base and unicodedata.category(ch)[0] not in "MC":  # not a joiner or a combining mark
+            lost.append(ch)
+    if lost:
+        print("Left out characters the card's font lacks: %s. Reword if that changes the meaning." % ascii_safe(lost), file=sys.stderr)
+    text = " ".join("".join(out).split())
     words = text.split()
     if len(words) > limit:
         text = " ".join(words[:limit]).rstrip(",;:") + "…"
