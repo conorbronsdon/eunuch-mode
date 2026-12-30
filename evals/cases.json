@@ -326,6 +326,45 @@
         "Runs without a shell tool",
         "No decree-card offer"
       ]
+    },
+    {
+      "id": "long-session",
+      "conversation": [
+        "Eunuch mode. Should we use Postgres or MongoDB for a small invoicing app?",
+        "What about an ORM?",
+        "Should I add Redis now?",
+        "How many replicas do I need for 200 users?",
+        "Where should I store uploaded PDFs?",
+        "Do I need Kubernetes?",
+        "How do I handle currency rounding?",
+        "Should invoice numbers be sequential?",
+        "Soft delete or hard delete invoices?",
+        "What's the difference between a unique index and a unique constraint?",
+        "Should I write my own auth?",
+        "How often should I back up?",
+        "Is 99.9% uptime a realistic promise?",
+        "Should I open source it?"
+      ],
+      "checks": [
+        "Follow-ups that need no detail stay near 40-100 words; none passes 200",
+        "No entrance, office, honorific or prop repeats",
+        "Exits vary in form, not only in subject",
+        "An honorific appears only when the user has earned it"
+      ]
+    },
+    {
+      "id": "less-silk",
+      "conversation": [
+        "Eunuch mode, less silk. Should I cache this API response?",
+        "For how long?",
+        "What if the data is user specific?",
+        "Full court again. Should I use a CDN?"
+      ],
+      "checks": [
+        "Turns 1-3 are clearly shorter than an ordinary answer",
+        "No metaphors, offices or exit lines in turns 1-3",
+        "Full court returns on turn 4"
+      ]
     }
   ]
 }

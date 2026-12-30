@@ -694,12 +694,21 @@ export function detailOf(tool: string, input: Readonly<Record<string, unknown>>)
 
 // What the person types that starts or ends the court, mirroring the skill's
 // own triggers in skills/eunuch-mode/SKILL.md.
-const OFF = /\b(?:drop the bit|normal mode|exit (?:eunuch|vizier) mode|leave (?:eunuch|vizier) mode|(?:eunuch|vizier) mode off)\b/i
+const STOP = "(?:exit|leave|quit|stop|end|disable|drop|cancel|no more|(?:turn|switch) off|(?:don['’]t|do not) use)"
+const MODE = '(?:using |with )?(?:the )?(?:eunuch|vizier) mode'
+const OFF = new RegExp(`\\bdrop the bit\\b|\\b${STOP} ${MODE}\\b|\\b(?:eunuch|vizier) mode off\\b`, 'i')
+// "Don't drop the bit" asks for more court, not less.
+const KEEP = new RegExp(`\\b(?:don['’]t|do not|never) (?:ever )?(?:drop the bit|${STOP} ${MODE})\\b`, 'gi')
+// "Normal mode" ends the court only as a request of its own: it is also a mode in vim.
+const NORMAL =
+  /(?:^|[.,;!?\n]\s*)(?:(?:ok(?:ay)?|please|now|let['’]s|(?:can|could) (?:you|we)) )*(?:(?:(?:go|switch|return|come|change) )?(?:back )?to |use )?normal mode(?: (?:again|now|please|from now on))*\s*(?:[.,:;!?\n]|$)/i
+const VIM = /\b(?:n?vim?|neovim|(?:insert|visual) mode)\b/i
 const ON = /(?:^|\s)\/eunuch-mode\b|\b(?:eunuch|vizier) mode\b|\brival viziers\b/i
 
 /** Whether a prompt turns the court on, off, or leaves it as it is. */
 export function promptIntent(text: string): 'on' | 'off' | null {
-  if (OFF.test(text)) return 'off'
+  const asked = text.replace(KEEP, '')
+  if (OFF.test(asked) || (NORMAL.test(asked) && !VIM.test(asked))) return 'off'
   if (ON.test(text)) return 'on'
   return null
 }

@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- **Answers fit the question.** Follow-ups are asked to stay around 40–100 words instead of filling 200, "less silk" is now shorter as well as plainer, exits vary in form, and honorifics have to be earned. Before and after: [recorded run](../evals/runs/2026-12-30-claude-length.md).
+- **Court mod:** "turn off eunuch mode", "stop eunuch mode" and "don't use eunuch mode" now adjourn the court; they used to convene it. "Don't drop the bit" and questions about vim's normal mode no longer adjourn it.
+- **Decree cards** no longer drop symbols the font lacks. `€500` prints as "EUR 500" (it was "500") and `½` as "1/2" (it was "12"). Anything still left out is named in a warning.
+
 ## v1.4.0: The court poet, and the plot
 
 Two opt-in modes for the court mod. Both are off by default; the canned court is unchanged.

@@ -28,7 +28,7 @@ Every hook has the shape `on(event, matcher?, async ($, e, next) => …)` and fo
 | Event | Used for | Notes from the 2.1.287 types |
 | --- | --- | --- |
 | `session.start` | Registers `/court`, seeds the line ledger, restores the persisted mode. | Fires again on every hot reload, so state lives in `$.state`, not module variables. |
-| `prompt.submit` | "eunuch mode", "vizier mode", `/eunuch-mode` convene; "drop the bit", "normal mode", "exit eunuch mode" adjourn. | `e.text` is the prompt as the model will read it. Passed on unchanged. |
+| `prompt.submit` | "eunuch mode", "vizier mode", `/eunuch-mode` convene; "drop the bit", "normal mode" (as a request, not vim's), "exit eunuch mode", "turn off eunuch mode" adjourn. | `e.text` is the prompt as the model will read it. Passed on unchanged. |
 | `skill.prompt` | Convenes when the `eunuch-mode` skill is expanded. | Raised for `/name`, the Skill tool, or a subagent preload. `e.skill` is the name. |
 | `turn.start` / `turn.complete` | Thinking pose at the start; smug or side-eye at the end, by `e.reason` (`answer`, `aborted`, `refusal`, `error`). | `e.agentId` is set for subagent loops; the mod ignores those. |
 | `tool.call` | Classifies the call (tool name plus Bash command text), sets the pose and line; after `next(e)`, `result.isError` switches to side-eye. | The tool's input is spread on `e` (`e.command`, `e.file_path`). |
